@@ -16,6 +16,12 @@ logs/
 .deploy/stage.sh
 .deploy/prod.sh
 
+# Android signing material — nunca commitear
+*.keystore
+*.jks
+keystore.properties
+apk-release.env
+
 # Archivos temporales
 *.tmp
 *.temp

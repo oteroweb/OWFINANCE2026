@@ -3,6 +3,16 @@
 <!-- Solo un agente escribe a la vez. Updated = timestamp del ultimo escritor. -->
 <!-- Tareas se referencian por ID (OWF-NNN) → ver .owf/TASKS.md -->
 
+**Updated:** 2026-12-19T06:10:00Z
+**By:** cursor-agent
+
+## Último trabajo (2026-12-19) — OWF-387: APK release firmado + redirects públicos
+
+- Scripts de APK del repo central actualizados para `assembleProdRelease`, firma via `OWF_KEYSTORE_*`, verificación no-debug y SHA-256. Version actual del frontend: **1.0.26**.
+- Produccion sigue publicando `owfinance-1.0.22-debug.apk` en `/downloads/` — **no se desplego nada** desde este PR.
+- Redirects 301 versionados en `server/public_html/index.php` para `/pricing`, `/privacy`, `/terms` y `/app`. Entran en vigor recien con un deploy de frontend a stage/prod.
+- Pendiente operativo (humano): keystore de release, build firmado, validar stage, recien entonces `--confirm-prod`.
+
 **Updated:** 2026-09-17T18:40:00Z
 **By:** claude-code
 

@@ -13,11 +13,17 @@ set -euo pipefail
 VARIANT="${1:-dev}"
 BUILD_TYPE="${2:-debug}"
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=apk-release-lib.sh
+source "$ROOT_DIR/apk-release-lib.sh"
 FRONTEND_DIR="$ROOT_DIR/OWFinanceFrontend2025"
 ANDROID_DIR="$FRONTEND_DIR/src-capacitor/android"
 
-export JAVA_HOME="/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home"
-export PATH="$JAVA_HOME/bin:$PATH"
+if [ -z "${JAVA_HOME:-}" ] && [ -d "/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home" ]; then
+  export JAVA_HOME="/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home"
+fi
+if [ -n "${JAVA_HOME:-}" ]; then
+  export PATH="$JAVA_HOME/bin:$PATH"
+fi
 
 # Seleccionar env file segun variante
 if [ "$VARIANT" = "dev" ]; then
@@ -45,7 +51,11 @@ CURRENT_VERSION=$(grep '"version"' package.json | head -1 | sed 's/.*"version": 
 IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VERSION"
 PATCH=$((PATCH + 1))
 NEW_VERSION="$MAJOR.$MINOR.$PATCH"
-sed -i '' "s/\"version\": \"$CURRENT_VERSION\"/\"version\": \"$NEW_VERSION\"/" package.json
+if sed --version >/dev/null 2>&1; then
+  sed -i "s/\"version\": \"$CURRENT_VERSION\"/\"version\": \"$NEW_VERSION\"/" package.json
+else
+  sed -i '' "s/\"version\": \"$CURRENT_VERSION\"/\"version\": \"$NEW_VERSION\"/" package.json
+fi
 echo "🔢 Versión: $CURRENT_VERSION → $NEW_VERSION"
 
 # 1. Copiar env apropiado
@@ -81,16 +91,16 @@ BUILD_CAP="$(echo "$BUILD_TYPE" | awk '{print toupper(substr($0,1,1)) substr($0,
 GRADLE_TASK="assemble${FLAVOR_CAP}${BUILD_CAP}"
 ./gradlew "$GRADLE_TASK" --no-daemon
 
-# 5. Localizar APK
-if [ "$BUILD_TYPE" = "debug" ]; then
-  APK_PATH="app/build/outputs/apk/${FLAVOR}/debug/app-${FLAVOR}-debug.apk"
-else
-  APK_PATH="app/build/outputs/apk/${FLAVOR}/release/app-${FLAVOR}-release-unsigned.apk"
-fi
+# 5. Localizar APK (flavors prod/dev)
+APK_PATH="$(owf_apk_find_output "$ANDROID_DIR" "$FLAVOR" "$BUILD_TYPE")"
 
-if [ ! -f "$APK_PATH" ]; then
-  echo "⚠️  APK no encontrado en $APK_PATH, buscando..."
-  APK_PATH=$(find app/build/outputs/apk/ -name "*.apk" | head -1)
+if [ "$BUILD_TYPE" = "release" ]; then
+  echo "Release publicable: usa ./build-apk.sh release para firmar, verificar y hashear."
+  if owf_apk_is_unsigned "$APK_PATH"; then
+    echo "⚠️  Gradle genero un APK unsigned: $APK_PATH"
+    echo "   Configura OWF_KEYSTORE_PATH / OWF_KEYSTORE_PASSWORD / OWF_KEY_ALIAS / OWF_KEY_PASSWORD"
+    echo "   y ejecuta: ./build-apk.sh release"
+  fi
 fi
 
 echo ""
@@ -119,7 +129,7 @@ if [ "$BUILD_TYPE" = "debug" ]; then
   else
     echo ""
     echo "⚠️  No hay dispositivo ADB conectado. APK disponible en:"
-    echo "   $ANDROID_DIR/$APK_PATH"
+    echo "   $APK_PATH"
   fi
 fi
 
