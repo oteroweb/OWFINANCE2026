@@ -44,6 +44,12 @@ jobs:
         env:
           VITE_API_BASE_URL: ${{ secrets.DEPLOY_API_URL }}
 
+      - name: Test APK release helpers
+        run: bash tests/apk-release-lib.test.sh
+
+      - name: Test public HTML redirects
+        run: bash tests/public-html-redirects.test.sh
+
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -64,3 +70,5 @@ jobs:
       - name: Run backend tests
         working-directory: OWFINANCEBackend2025
         run: php artisan test
+        env:
+          GROQ_API_KEY: ci-dummy-key-never-used
