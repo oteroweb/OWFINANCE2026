@@ -48,11 +48,22 @@ Esta guía cubre el deployment completo de OWFINANCE en ambas plataformas móvil
 
 ### Builds de Producción (Firmado)
 
+El proyecto Android usa **product flavors** `prod` y `dev`. El APK publicable es
+`assembleProdRelease`. Gradle, en este repo central, no incluye el keystore:
+la firma se hace con variables de entorno y **nunca** se commitean secretos.
+
+Variables esperadas:
+
+```bash
+export OWF_KEYSTORE_PATH="/ruta/segura/owfinance-release.keystore"
+export OWF_KEYSTORE_PASSWORD="..."   # no guardar en git
+export OWF_KEY_ALIAS="owfinance"
+export OWF_KEY_PASSWORD="..."        # no guardar en git
+```
+
 #### 1. Crear Keystore (solo primera vez)
 
 ```bash
-cd OWFinanceFrontend2025/src-capacitor/android/app
-
 keytool -genkey -v \
   -keystore owfinance-release.keystore \
   -alias owfinance \
@@ -60,66 +71,68 @@ keytool -genkey -v \
   -keysize 2048 \
   -validity 10000
 
-# Guarda las contraseñas en un lugar seguro!
+# Guarda el archivo y las passwords fuera del repositorio.
 ```
 
-#### 2. Configurar Signing en Gradle
-
-Editar: `OWFinanceFrontend2025/src-capacitor/android/app/build.gradle`
-
-```gradle
-android {
-    ...
-    
-    signingConfigs {
-        release {
-            storeFile file('owfinance-release.keystore')
-            storePassword 'TU_STORE_PASSWORD'
-            keyAlias 'owfinance'
-            keyPassword 'TU_KEY_PASSWORD'
-        }
-    }
-    
-    buildTypes {
-        release {
-            signingConfig signingConfigs.release
-            minifyEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-    }
-}
-```
-
-**⚠️ IMPORTANTE**: Usar variables de entorno para passwords en CI/CD:
-
-```gradle
-signingConfigs {
-    release {
-        storeFile file('owfinance-release.keystore')
-        storePassword System.getenv("KEYSTORE_PASSWORD")
-        keyAlias 'owfinance'
-        keyPassword System.getenv("KEY_PASSWORD")
-    }
-}
-```
-
-#### 3. Generar APK/AAB Firmado
+#### 2. Generar APK release firmado (v1.0.26 = version de package.json)
 
 ```bash
-# APK (distribución directa)
-./deploy-mobile.sh android prod
+# Lee version de OWFinanceFrontend2025/package.json
+# Compila assembleProdRelease
+# Localiza app/build/outputs/apk/prod/release/
+# Firma si Gradle entrego unsigned
+# Verifica que NO sea certificado debug
+# Escribe SHA-256
+./build-apk.sh release
 
-# O manualmente:
-cd OWFinanceFrontend2025/src-capacitor/android
-./gradlew assembleRelease
-
-# AAB (para Google Play Store)
-./gradlew bundleRelease
+# Copia local a releases/downloads/ (sigue sin publicar)
+./build-apk.sh release --prepare-downloads
 ```
 
-**Outputs:**
-- APK: `android/app/build/outputs/apk/release/app-release.apk`
-- AAB: `android/app/build/outputs/bundle/release/app-release.aab`
+**Outputs esperados:**
+- Gradle unsigned: `OWFinanceFrontend2025/src-capacitor/android/app/build/outputs/apk/prod/release/app-prod-release-unsigned.apk`
+- Gradle signed: `.../apk/prod/release/app-prod-release.apk`
+- Copia firmada: `releases/android/owfinance-<version>-release.apk`
+-Checksum: `releases/android/owfinance-<version>-release.apk.sha256`
+
+`deploy-android.sh` sigue siendo un deploy **local a dispositivo** (flavor prod, debug). No publica en `/downloads/`.
+
+#### 3. Publicar en `/downloads/` con backup, checksum y rollback
+
+**No desplegar directo a produccion.** Primero stage.
+
+```bash
+# 1) Dry-run: muestra backup/upload/rollback sin tocar el servidor
+./deploy-downloads.sh stage --dry-run
+
+# 2) Publicar en stage
+./deploy-downloads.sh stage
+
+# 3) Verificar
+curl -I https://<host-stage>/downloads/
+curl -s https://<host-stage>/downloads/owfinance-1.0.26.apk.sha256
+# comparar SHA-256 del APK descargado con el checksum local
+
+# 4) Produccion solo con confirmacion explicita, despues de stage
+./deploy-downloads.sh prod --confirm-prod --dry-run
+# ./deploy-downloads.sh prod --confirm-prod
+```
+
+`deploy-downloads.sh` crea `~/public_html/downloads.bak-TIMESTAMP` antes de
+reemplazar. Si el SHA-256 remoto no coincide, restaura ese backup.
+
+Rollback manual:
+
+```bash
+ssh USER@HOST 'rm -rf ~/public_html/downloads && cp -a ~/public_html/downloads.bak-TIMESTAMP ~/public_html/downloads'
+```
+
+#### 4. AAB (Google Play)
+
+```bash
+cd OWFinanceFrontend2025/src-capacitor/android
+./gradlew bundleProdRelease
+```
 
 ### Publicar en Google Play Store
 
