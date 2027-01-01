@@ -182,12 +182,18 @@ deploy_android() {
         echo "Asegúrate de tener el keystore configurado"
         echo ""
         
-        # Build release
-        ./gradlew assembleRelease
+        # Build release del flavor prod (product flavors Gradle)
+        ./gradlew assembleProdRelease
         
         if [ $? -eq 0 ]; then
-            APK_PATH="app/build/outputs/apk/release/app-release.apk"
-            AAB_PATH="app/build/outputs/bundle/release/app-release.aab"
+            APK_PATH="app/build/outputs/apk/prod/release/app-prod-release.apk"
+            if [ ! -f "$APK_PATH" ]; then
+                APK_PATH="app/build/outputs/apk/prod/release/app-prod-release-unsigned.apk"
+            fi
+            AAB_PATH="app/build/outputs/bundle/prodRelease/app-prod-release.aab"
+            if [ ! -f "$AAB_PATH" ]; then
+                AAB_PATH="app/build/outputs/bundle/release/app-release.aab"
+            fi
             
             echo ""
             echo -e "${GREEN}✅ Build Android Release completado${NC}"
@@ -223,10 +229,13 @@ deploy_android() {
         echo ""
         echo -e "${BLUE}🔨 Build DEBUG (${env})${NC}"
         
-        ./gradlew assembleDebug
+        ./gradlew assembleProdDebug
         
         if [ $? -eq 0 ]; then
-            APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+            APK_PATH="app/build/outputs/apk/prod/debug/app-prod-debug.apk"
+            if [ ! -f "$APK_PATH" ]; then
+                APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+            fi
             
             echo ""
             echo -e "${GREEN}✅ Build Android Debug completado${NC}"

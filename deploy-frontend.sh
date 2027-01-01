@@ -198,43 +198,18 @@ success "Assets actualizados en root"
 
 # ── 8. Actualizar PHP proxy del root ─────────────────────────────────────────
 # Garantiza que _app.html y index.html sean aceptados como entry point del SPA.
+# El archivo versionado incluye redirects 301 de rutas publicas (/pricing, etc.).
 if [ -n "${DEPLOY_HTACCESS_PATH:-}" ]; then
   ROOT_PHP="${DEPLOY_HTACCESS_PATH%/.htaccess}/index.php"
+  ROOT_PHP_SRC="$ROOT_DIR/server/public_html/index.php"
+  if [ ! -f "$ROOT_PHP_SRC" ]; then
+    error "No existe $ROOT_PHP_SRC"
+  fi
   info "Actualizando PHP proxy (~/${ROOT_PHP})..."
-  ssh $SSH_OPTS "${REMOTE_USER}@${REMOTE_HOST}" bash << 'REMOTE_PHP'
-cat > ~/public_html/index.php << 'PHPEOF'
-<?php
-$uri = $_SERVER['REQUEST_URI'] ?? '/';
-$path = strtok($uri, '?');
-
-// /api/* y /up → Laravel backend
-if (preg_match('#^/api(/|$)#', $path) || $path === '/up') {
-    $laravel_public = __DIR__ . '/../OWFINANCEBACKEND2025/public';
-    chdir($laravel_public);
-    $_SERVER['DOCUMENT_ROOT'] = $laravel_public;
-    $_SERVER['SCRIPT_FILENAME'] = $laravel_public . '/index.php';
-    require $laravel_public . '/index.php';
-    exit;
-}
-
-// Todo lo demas → SPA
-// Acepta _app.html (deploy con PHP wrapper) e index.html (deploy directo)
-$spa = __DIR__ . '/app/_app.html';
-if (!file_exists($spa)) {
-    $spa = __DIR__ . '/app/index.html';
-}
-if (file_exists($spa)) {
-    header('Cache-Control: no-cache, no-store, must-revalidate');
-    header('Pragma: no-cache');
-    header('Expires: 0');
-    readfile($spa);
-} else {
-    http_response_code(503);
-    echo 'Frontend not deployed yet';
-}
-PHPEOF
-REMOTE_PHP
-  success "PHP proxy actualizado"
+  rsync -az -e "ssh $SSH_OPTS" \
+    "$ROOT_PHP_SRC" \
+    "${REMOTE_USER}@${REMOTE_HOST}:~/${ROOT_PHP}"
+  success "PHP proxy actualizado (incluye redirects publicos)"
 fi
 
 echo ""
